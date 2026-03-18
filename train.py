@@ -14,9 +14,9 @@ loss improves, and always at the final epoch.
 import argparse
 import math
 import os
+import random
 import time
 import json
-import random
 from typing import List, Tuple
 
 import torch
@@ -24,6 +24,7 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
 from data.sorting_dataset import build_corpus, get_train_val_split
+from data.build_dataset import build as build_expanded_corpus
 from tokenizer import CharTokenizer
 from model.transformer import SortingCodeTransformer, TransformerConfig
 
@@ -126,23 +127,33 @@ def train(args):
     # Tokenizer
     # ------------------------------------------------------------------
     tok_path = os.path.join(args.checkpoint_dir, "tokenizer.json")
+
+    # Build expanded corpus (handcrafted + TheAlgorithms downloads)
+    full_corpus, all_entries = build_expanded_corpus(verbose=False)
+
+    # Train/val split on entries (85/15)
+    random.seed(42)
+    shuffled = all_entries[:]
+    random.shuffle(shuffled)
+    split = max(1, int(len(shuffled) * 0.85))
+    train_entries = shuffled[:split]
+    val_entries = shuffled[split:]
+
+    def entries_to_corpus(entries):
+        parts = [f"<|problem|>{e['problem']}<|code|>{e['solution']}<|end|>" for e in entries]
+        return "\n".join(parts)
+
+    train_corpus = entries_to_corpus(train_entries)
+    val_corpus = entries_to_corpus(val_entries)
+
     if os.path.exists(tok_path) and not args.reset_tokenizer:
         tokenizer = CharTokenizer.load(tok_path)
         print(f"Loaded tokenizer from {tok_path}  (vocab_size={tokenizer.vocab_size})")
     else:
-        train_ex, val_ex = get_train_val_split()
-        full_corpus = build_corpus()
         tokenizer = CharTokenizer()
         tokenizer.build_from_corpus(full_corpus)
         tokenizer.save(tok_path)
         print(f"Built tokenizer  (vocab_size={tokenizer.vocab_size})")
-
-    # ------------------------------------------------------------------
-    # Dataset
-    # ------------------------------------------------------------------
-    train_ex, val_ex = get_train_val_split()
-    train_corpus = build_corpus(train_ex)
-    val_corpus = build_corpus(val_ex)
 
     train_ids = tokenizer.encode(train_corpus)
     val_ids = tokenizer.encode(val_corpus)
