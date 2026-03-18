@@ -34,22 +34,27 @@ from model.transformer import SortingCodeTransformer, TransformerConfig
 
 class SortingCodeDataset(Dataset):
     """
-    Sliding-window dataset over a tokenised corpus.
-    Each item is a (input, target) pair of length `seq_len` where
-    target = input shifted by 1.
+    Strided-window dataset over a tokenised corpus.
+    stride=seq_len means non-overlapping chunks, keeping the dataset
+    small enough to train quickly on CPU.
     """
 
-    def __init__(self, token_ids: List[int], seq_len: int):
+    def __init__(self, token_ids: List[int], seq_len: int, stride: int = None):
         self.data = torch.tensor(token_ids, dtype=torch.long)
         self.seq_len = seq_len
-        # Number of full windows
-        self.n = max(0, len(self.data) - seq_len)
+        self.stride = stride if stride is not None else seq_len
+        self.n = max(0, (len(self.data) - seq_len - 1) // self.stride + 1)
 
     def __len__(self) -> int:
         return self.n
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
-        chunk = self.data[idx: idx + self.seq_len + 1]
+        start = idx * self.stride
+        chunk = self.data[start: start + self.seq_len + 1]
+        # Pad if the last chunk is short
+        if len(chunk) < self.seq_len + 1:
+            pad = torch.zeros(self.seq_len + 1 - len(chunk), dtype=torch.long)
+            chunk = torch.cat([chunk, pad])
         return chunk[:-1], chunk[1:]
 
 
