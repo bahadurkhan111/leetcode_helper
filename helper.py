@@ -66,7 +66,7 @@ class SortingHelper:
 
         self.tokenizer = CharTokenizer.load(tok_path)
 
-        ckpt = torch.load(ckpt_path, map_location=self.device)
+        ckpt = torch.load(ckpt_path, map_location=self.device, weights_only=False)
         cfg: TransformerConfig = ckpt["cfg"]
         self.model = SortingCodeTransformer(cfg).to(self.device)
         self.model.load_state_dict(ckpt["model"])
